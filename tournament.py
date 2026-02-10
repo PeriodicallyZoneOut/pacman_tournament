@@ -62,6 +62,9 @@ def run_tournament(role: str, student_id: str,
     good_games_ghost = 0
 
     buggy_agents: Set[str] = set()
+    # Detailed per-match error logs (load failure or 1-step game)
+    # Each line also encodes an error_id = id được quy là gây lỗi.
+    error_logs: List[str] = []
 
     for opp_id in ids:
         # Pacman / Ghost assignment based on role
@@ -76,8 +79,23 @@ def run_tournament(role: str, student_id: str,
 
         steps, loaded_ok = run_single_game(pacman_id, ghost_id)
 
+        # Xác định error_id: id nào được quy là gây lỗi trong cặp này.
+        if pacman_id == ghost_id:
+            error_id = pacman_id
+        elif student_id == pacman_id:
+            error_id = ghost_id
+        elif student_id == ghost_id:
+            error_id = pacman_id
+        else:
+            # Trường hợp lý thuyết không xảy ra, fallback chọn Pacman.
+            error_id = pacman_id
+
         if not loaded_ok:
-            print("  ! Agent load failed; marking both agents as buggy.")
+            msg = (
+                f"error_id={error_id} | LOAD-FAIL: role={role}, match Pacman={pacman_id} vs Ghost={ghost_id}"
+            )
+            print(f"  ! {msg}")
+            error_logs.append(msg)
             buggy_agents.add(pacman_id)
             buggy_agents.add(ghost_id)
             continue
@@ -86,7 +104,11 @@ def run_tournament(role: str, student_id: str,
 
         # A "non-error" game is defined as not ending in 1 step
         if steps <= 1:
-            print("  ! Game ended in 1 step (considered error).")
+            msg = (
+                f"error_id={error_id} | GAME-ERROR(1-step): role={role}, match Pacman={pacman_id} vs Ghost={ghost_id}"
+            )
+            print(f"  ! {msg}")
+            error_logs.append(msg)
             buggy_agents.add(pacman_id)
             buggy_agents.add(ghost_id)
             continue
@@ -120,8 +142,13 @@ def run_tournament(role: str, student_id: str,
     else:
         print("\nNo buggy agents detected.")
 
+    if error_logs:
+        print("\nDetailed error log:")
+        for line in error_logs:
+            print(f"  - {line}")
+
     # Return stats so callers (e.g., combined 'both' role) can reuse them
-    return A, B, buggy_agents, good_games_pacman, good_games_ghost
+    return A, B, buggy_agents, good_games_pacman, good_games_ghost, error_logs
 
 
 def main(argv: List[str] | None = None) -> int:
@@ -179,13 +206,13 @@ def main(argv: List[str] | None = None) -> int:
     print(f"Student ID: {args.id}")
 
     print("\n--- Running as SEEK (Pacman vs all Ghosts) ---")
-    A_seek, B_seek, bugs_seek, gp_seek, gg_seek = run_tournament(
+    A_seek, B_seek, bugs_seek, gp_seek, gg_seek, logs_seek = run_tournament(
         role="seek", student_id=args.id,
         min_id=args.min_id, max_id=args.max_id,
     )
 
     print("\n--- Running as HIDE (Ghost vs all Pacmen) ---")
-    A_hide, B_hide, bugs_hide, gp_hide, gg_hide = run_tournament(
+    A_hide, B_hide, bugs_hide, gp_hide, gg_hide, logs_hide = run_tournament(
         role="hide", student_id=args.id,
         min_id=args.min_id, max_id=args.max_id,
     )
@@ -206,6 +233,12 @@ def main(argv: List[str] | None = None) -> int:
         print(f"\nBuggy agents detected across both roles: {bug_list}")
     else:
         print("\nNo buggy agents detected across both roles.")
+
+    all_logs = list(logs_seek) + list(logs_hide)
+    if all_logs:
+        print("\nDetailed error log across both roles:")
+        for line in all_logs:
+            print(f"  - {line}")
 
     return 0
 
